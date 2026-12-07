@@ -23,6 +23,7 @@ jobs:
           import urllib.error
           import json
           import os
+          import re
 
           channel = "1579304977493663869"
           url = f"https://discord.com/api/v10/channels/{channel}/messages?limit=100"
@@ -37,27 +38,32 @@ jobs:
                   messages = json.load(response)
           except urllib.error.HTTPError as error:
               print("HTTP status:", error.code)
-              try:
-                  details = json.loads(error.read())
-                  print("Discord error code:", details.get("code"))
-                  print("Discord message:", details.get("message"))
-              except (ValueError, AttributeError):
-                  print("Discord returned a non-JSON error response.")
+              print(error.read().decode())
               raise SystemExit(1)
 
           reviews = []
+
           for message in messages:
               if message["author"].get("bot"):
                   continue
-              if not message["content"].startswith("!publicreview "):
+
+              content = message.get("content", "")
+              match = re.fullmatch(r"!publicreview\s+([1-5])\s+(.+)", content.strip(), re.DOTALL)
+
+              if not match:
                   continue
+
               reviews.append({
-                  "review": message["content"][14:].strip(),
+                  "username": message["author"]["username"],
+                  "rating": int(match.group(1)),
+                  "review": match.group(2).strip(),
                   "date": message["timestamp"]
               })
 
           with open("reviews.json", "w") as file:
               json.dump(reviews, file, indent=2)
+
+          print("Reviews collected:", len(reviews))
           PY
 
       - name: Save reviews
@@ -65,5 +71,7 @@ jobs:
           git config user.name "2016 Reviews"
           git config user.email "actions@users.noreply.github.com"
           git add reviews.json
-          git diff --cached --quiet || git commit -m "Update reviews"
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m "Update reviews"
+            git push
+          fi
