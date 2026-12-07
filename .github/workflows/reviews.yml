@@ -20,6 +20,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import urllib.request
+          import urllib.error
           import json
           import os
 
@@ -27,11 +28,22 @@ jobs:
           url = f"https://discord.com/api/v10/channels/{channel}/messages?limit=100"
 
           request = urllib.request.Request(url, headers={
-              "Authorization": "Bot " + os.environ["DISCORD_BOT_TOKEN"]
+              "Authorization": "Bot " + os.environ["DISCORD_BOT_TOKEN"].strip(),
+              "User-Agent": "DiscordBot (https://dsmpshop.github.io, 1.0)"
           })
 
-          with urllib.request.urlopen(request) as response:
-              messages = json.load(response)
+          try:
+              with urllib.request.urlopen(request) as response:
+                  messages = json.load(response)
+          except urllib.error.HTTPError as error:
+              print("HTTP status:", error.code)
+              try:
+                  details = json.loads(error.read())
+                  print("Discord error code:", details.get("code"))
+                  print("Discord message:", details.get("message"))
+              except (ValueError, AttributeError):
+                  print("Discord returned a non-JSON error response.")
+              raise SystemExit(1)
 
           reviews = []
           for message in messages:
